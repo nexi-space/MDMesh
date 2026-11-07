@@ -194,7 +194,7 @@ class KioskApplier(
             if (pending != null) clearJournal("kiosk locked")
             guardResult = firstFailure(armed, guarded { commit(targetOf(p)) })
             home.hideOtherLaunchers(p.kioskApps())
-            home.showLauncher()
+            if (pinnedHomeOf(p) == null) home.showLauncher() else home.showPinnedHome()
             entered(p)
             return applySafeMode(applyVolume(p, r))
         }
@@ -221,14 +221,55 @@ class KioskApplier(
         runCatching { onEntered(p) }.onFailure { warn("kiosk entry hand-on failed: $it") }
     }
 
-    private fun lockTo(p: KioskApplyPayload): KioskResult {
+    /**
+     * The pinned app's HOME activity, when kiosk [p] is single-app and its app declares one: that app is then HOME
+     * itself. Android treats it as the home screen, so Back has nothing to leave to, and Android 16 does not draw its
+     * app handle (the desktop-windowing "…" bar) over it, as it does over any other app. Null: the agent's launcher is
+     * HOME, and opens the app.
+     */
+    private fun pinnedHomeOf(p: KioskApplyPayload): ComponentName? =
+        p.pinPackage?.takeIf { p.mode == "single" }?.let(home::homeActivityOf)
+
+    /** True when [pkg] is the saved kiosk's pinned app and is HOME in it ([pinnedHomeOf]). */
+    suspend fun isPinnedHome(pkg: String): Boolean =
+        store.load()?.let { it.pinPackage == pkg && pinnedHomeOf(it) != null } ?: false
+
+    /**
+     * Make the saved kiosk's pinned app HOME, and bring it forward: the launcher's hand-over once the app is installed,
+     * or when someone opens it again after a hold. False, and nothing changes, when it is not a HOME app
+     * ([pinnedHomeOf]), no kiosk is saved, or the claim fails.
+     */
+    suspend fun handHomeToPinnedApp(): Boolean = mutex.withLock {
+        val p = store.load() ?: return false
+        val pinnedHome = pinnedHomeOf(p) ?: return false
+        if (lockTo(p, pinnedHome) != KioskResult.Ok) return false
+        home.showPinnedHome()
+        true
+    }
+
+    /**
+     * The pinned app is HOME and keeps closing ([PinnedHomeRestarts]): give HOME back to the agent's launcher, which
+     * holds on its own screen instead of reopening it ([com.mdmesh.kiosk.KioskReturnPolicy]). The kiosk stays on.
+     */
+    suspend fun takeHomeBack(): Boolean = mutex.withLock {
+        val p = store.load() ?: return false
+        if (lockTo(p, homeComponent) != KioskResult.Ok) return false
+        home.showLauncher()
+        true
+    }
+
+    /** [kioskHome]: the pinned app when it is a HOME app ([pinnedHomeOf]), else the agent's launcher. */
+    private fun lockTo(
+        p: KioskApplyPayload,
+        kioskHome: ComponentName = pinnedHomeOf(p) ?: homeComponent,
+    ): KioskResult {
         val features = lockTaskFeatures(
             KioskToggles(
                 home = p.features.home, recents = p.features.recents, notifications = p.features.notifications,
                 systemInfo = p.features.systemInfo, keyguard = p.features.keyguard, lockButtons = p.features.lockButtons,
             ),
         )
-        return kiosk.enter(homeComponent, p.kioskApps(), features)
+        return kiosk.enter(kioskHome, p.kioskApps(), features)
     }
 
     /** In kiosk: block Safe Mode unless the configuration allows it ([safeModeBlocked]). */

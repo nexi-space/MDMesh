@@ -401,7 +401,9 @@ class KioskLauncherActivity : ComponentActivity() {
         }
         val splash = KioskScreen.Splash(palette(p), exitFor(p), pkg, apps.cachedLabel(pkg))
         render(splash)
-        runCatching { startActivity(intent) }
+        // An app that is a HOME app becomes HOME and opens as the home screen (KioskApplier). This launcher stays
+        // underneath: it holds the lock task it started, and a crash returns here and is counted, as before.
+        lifecycleScope.launch { if (!applier.handHomeToPinnedApp()) runCatching { startActivity(intent) } }
         if (splash.appName == null) {
             load { apps.label(pkg)?.let { name -> if (screen == splash) render(splash.copy(appName = name)) } }
         }

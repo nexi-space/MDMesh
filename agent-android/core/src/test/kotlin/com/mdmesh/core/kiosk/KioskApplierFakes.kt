@@ -27,11 +27,13 @@ internal class FakeController(
     override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }
     /** Every enter call's lock-task feature flags, in order. */
     val featureFlags = mutableListOf<Int>()
+    /** Every enter call's HOME, in order. */
+    val homes = mutableListOf<ComponentName>()
     /** Runs before an enter takes effect: a test throws [ProcessDeath] from it to cut the process off there. */
     var beforeEnter: (List<String>) -> Unit = {}
     override fun enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int): KioskResult {
         beforeEnter(allowedPackages)
-        entered = allowedPackages; enters += allowedPackages; featureFlags += features
+        entered = allowedPackages; enters += allowedPackages; featureFlags += features; homes += homeComponent
         allowlist = allowedPackages + "com.mdmesh.agent"
         return if (allowedPackages == failFor) KioskResult.Failed("dpm") else enterResult
     }
@@ -53,12 +55,15 @@ internal class FakeController(
     override fun allowedPackages(): List<String>? = if (allowlistUnreadable) null else allowlist
 }
 
-internal class FakeHome : KioskHomeSwitch {
+/** [homeApps]: the HOME activity each package declares. */
+internal class FakeHome(private val homeApps: Map<String, ComponentName> = emptyMap()) : KioskHomeSwitch {
     val log = mutableListOf<String>()
     override fun setClaimEnabled(enabled: Boolean) { log += "claim:$enabled" }
     override fun showLauncher() { log += "launcher" }
     override fun showOemHome() { log += "oem" }
     override fun relaunchCleared(pkg: String) { log += "cleared:$pkg" }
+    override fun homeActivityOf(packageName: String): ComponentName? = homeApps[packageName]
+    override fun showPinnedHome() { log += "pinned-home" }
 }
 
 /** Also records the other launchers being hidden and restored. */
