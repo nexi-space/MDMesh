@@ -14,6 +14,10 @@ New
   contact, so a device whose network changed can be reconnected from the app itself (#144). Only the app the kiosk
   pins, installed by MDMesh, may use it. Needs this release's agent
   ([Local API](https://github.com/MDMesh-app/MDMesh/blob/main/agent-android/README.md#local-api-offline-wi-fi-for-the-pinned-kiosk-app)).
+- Kiosk: when a one-app kiosk's app is itself a home-screen app, the kiosk makes it the device's home screen instead
+  of opening it over the MDMesh launcher: Back has nothing to leave to, and Android 16 no longer draws its window
+  handle over it. If it keeps closing, the MDMesh launcher takes over and shows "App closed", as for any kiosk app.
+  Crash dialogs are held back in every kiosk. Needs this release's agent.
 
 Fixes
 - Kiosk: the phone's own launcher no longer shows before the kiosk app, after enrollment or at a restart. A kiosk
