@@ -115,6 +115,7 @@ class KioskApplier(
         // Re-asserted first: anything changed out of band (a policy another tool reset) is put right. Its result is
         // the guard's own ([lastGuardResult]), never the kiosk's: the kiosk is up whatever the guard could set.
         guardFor(targetOf(p), p.pinPackage)
+        kiosk.setErrorDialogsQuiet(true) // re-asserted too, like the volume lock and the Safe Mode block
         // Only an entry that is there is settled: no disk write on every entry.
         val locked = if (pending != null) settleUnderSameKiosk(p, pending) else KioskResult.Ok
         // The same kiosk, perhaps with a new look (colours, image, fit, focal point, or the image at a new URL): saved
@@ -188,6 +189,9 @@ class KioskApplier(
             // Locked and saved: nothing is left to settle. Not before: see [supersede].
             if (pending != null) clearJournal("kiosk locked")
             guardResult = firstFailure(armed, guarded { commit(targetOf(p)) })
+            // Best effort, like the volume lock on exit: nobody is at a kiosk to answer a crash dialog, so a crashed
+            // app is closed and reopened (and counted, PinnedHomeRestarts) instead of waiting behind one.
+            kiosk.setErrorDialogsQuiet(true)
             home.hideOtherLaunchers(p.kioskApps())
             if (pinnedHomeOf(p) == null) home.showLauncher() else home.showPinnedHome()
             entered(p)
@@ -361,6 +365,7 @@ class KioskApplier(
             return r
         }
         kiosk.setVolumeLocked(false) // best effort: lift the kiosk's volume lock (and its mute)
+        kiosk.setErrorDialogsQuiet(false) // best effort: crash dialogs show again
         val exiting = store.load()
         store.save(null)
         // After the state is cleared, so a death from here on is finished by the next start's reconcile (no kiosk
