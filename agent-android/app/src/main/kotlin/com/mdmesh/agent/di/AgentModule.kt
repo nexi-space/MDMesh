@@ -50,6 +50,7 @@ import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.GuardRecordStore
 import com.mdmesh.core.kiosk.SharedPrefsExitJournal
+import com.mdmesh.core.kiosk.PinnedHomeRestarts
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
@@ -316,6 +317,11 @@ object AgentModule {
     @Provides
     @Singleton
     fun provideHoldStore(@ApplicationContext context: Context): HoldStore = SharedPrefsHoldStore(context)
+    /** The same guard the kiosk launcher holds with, so a hold it shows and one this trips are the same. */
+    @Provides
+    @Singleton
+    fun providePinnedHomeRestarts(applier: KioskApplier, guard: CrashLoopGuard): PinnedHomeRestarts =
+        PinnedHomeRestarts(applier, guard)
 
     @Provides
     @Singleton
