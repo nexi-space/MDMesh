@@ -24,6 +24,7 @@
 
 package com.mdmesh.core.install
 
+import android.util.Log
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
@@ -33,7 +34,6 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
-import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mdmesh.core.di.DownloadHttpClient
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +176,8 @@ class InstallManager @Inject constructor(
         // Every file we download, recorded as soon as it is named, so it is released even when this is cancelled
         // between the download and the line that would have kept it. Never a caller-provided APK.
         val downloaded: MutableList<File> = Collections.synchronizedList(mutableListOf())
+        val started = System.currentTimeMillis()
+        Log.i(TAG, "install ${req.packageName}: fetching ${parts.size} part(s)")
         try {
             for (part in parts) {
                 val file = runCatching { obtainPart(part, downloaded) }
@@ -190,8 +192,13 @@ class InstallManager @Inject constructor(
             }
 
             // 3. Create + write EVERY part into ONE session + commit, awaiting the broadcast result.
+            val bytes = fetched.sumOf { it.length() }
+            val fetchMs = System.currentTimeMillis() - started
+            Log.i(TAG, "install ${req.packageName}: fetched $bytes bytes in $fetchMs ms, committing")
             val outcome = runCatching { commitInstall(req.packageName, fetched) }
                 .getOrElse { return InstallOutcome.Failure(null, "install session error: ${it.message}") }
+            val totalMs = System.currentTimeMillis() - started
+            Log.i(TAG, "install ${req.packageName}: ${outcome::class.simpleName} after $totalMs ms")
 
             // 4. Optionally launch the app on success.
             if (outcome is InstallOutcome.Success && req.runAfterInstall) {
@@ -377,8 +384,9 @@ class InstallManager @Inject constructor(
     }
 
     private companion object {
+        const val TAG = "InstallManager"
+
         /** How long a committed session may take to report back before the install counts as failed. */
         const val RESULT_TIMEOUT_MS = 10 * 60_000L
-        const val TAG = "InstallManager"
     }
 }
