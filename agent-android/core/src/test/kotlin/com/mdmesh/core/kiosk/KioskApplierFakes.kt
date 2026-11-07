@@ -25,6 +25,9 @@ internal class FakeController(
     val safeMode = mutableListOf<Boolean>()
     var safeModeResult: KioskResult = KioskResult.Ok
     override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }
+    /** Every setErrorDialogsQuiet call, in order. */
+    val quiet = mutableListOf<Boolean>()
+    override fun setErrorDialogsQuiet(quiet: Boolean): KioskResult { this.quiet += quiet; return KioskResult.Ok }
     /** Every enter call's lock-task feature flags, in order. */
     val featureFlags = mutableListOf<Int>()
     /** Every enter call's HOME, in order. */
