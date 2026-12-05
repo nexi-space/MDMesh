@@ -97,7 +97,10 @@ class AndroidUserSetup(
     /** Also forgets the time waited, unless the wait reached its cap: the kiosk then keeps entering over the wizard. */
     @Synchronized
     override fun endWait() {
-        if (!prefs.contains(KEY_QUIET_ADMIN)) unwatch() // a crash-dialog hold still needs to see setup finish
+        if (!prefs.contains(KEY_QUIET_ADMIN)) { // a crash-dialog hold still needs to see setup finish
+            observer?.let { context.contentResolver.unregisterContentObserver(it) }
+            observer = null
+        }
         if (prefs.contains(KEY_WAITING)) prefs.edit().remove(KEY_WAITING).commit()
         wait.end(overToo = false)
     }
@@ -143,27 +146,27 @@ class AndroidUserSetup(
         if (isComplete()) setupFinished()
     }
 
-    /** Setup finished: crash dialogs come back, and a waiting kiosk is released. */
+    /**
+     * Setup finished: crash dialogs come back, and a waiting kiosk is released. A kiosk that entered at the cap holds
+     * crash dialogs back with the same restriction, so lifting ours lifts its hold too: a re-apply, which re-asserts
+     * it ([KioskApplier]), follows whenever [release] doesn't schedule one.
+     */
+    @Synchronized
     private fun setupFinished() {
-        liftQuiet()
+        prefs.getString(KEY_QUIET_ADMIN, null)?.let { held ->
+            ComponentName.unflattenFromString(held)?.let {
+                runCatching { dpm.clearUserRestriction(it, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS) }
+            }
+            prefs.edit().remove(KEY_QUIET_ADMIN).commit()
+            if (!prefs.getBoolean(KEY_WAITING, false)) {
+                observer?.let { context.contentResolver.unregisterContentObserver(it) }
+                observer = null
+                ConfigReapplyWorker.scheduleAfterHold(context)
+            }
+        }
         release()
     }
 
-    @Synchronized
-    private fun liftQuiet() {
-        val admin = prefs.getString(KEY_QUIET_ADMIN, null) ?: return
-        ComponentName.unflattenFromString(admin)?.let {
-            runCatching { dpm.clearUserRestriction(it, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS) }
-        }
-        prefs.edit().remove(KEY_QUIET_ADMIN).commit()
-        if (!prefs.getBoolean(KEY_WAITING, false)) unwatch()
-    }
-
-    @Synchronized
-    private fun unwatch() {
-        observer?.let { context.contentResolver.unregisterContentObserver(it) }
-        observer = null
-    }
 
     /** Registered before the caller's own check, so a completion between the two is not missed. */
     @Synchronized
