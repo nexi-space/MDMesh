@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
  */
 class SetupWizardRestart(
     context: Context,
-    private val userSetup: UserSetup,
+    private val userSetup: AndroidUserSetup,
 ) {
     private val context = context.applicationContext
 
